@@ -29,8 +29,10 @@ from pdf_to_epub.config import (
 )
 from pdf_to_epub.epub_builder import build_epub_bytes
 from pdf_to_epub.ocr_engine import (
+    ensure_engine_ready,
     ensure_tesseract_ready,
     extract_text_from_image,
+    get_ocr_engines_status,
     get_tesseract_status,
 )
 from pdf_to_epub.pdf_renderer import (
@@ -96,11 +98,14 @@ def create_app(upload_dir: Path = DEFAULT_UPLOAD_DIR) -> FastAPI:
 
     @app.get("/api/health")
     async def health_check() -> dict:
+        engines = get_ocr_engines_status()
         return {
             "status": "ok",
             "cpu_count": os.cpu_count() or 4,
             "default_workers": DEFAULT_WORKERS,
-            "tesseract": get_tesseract_status(),
+            "tesseract": engines["tesseract"],
+            "easyocr": engines["easyocr"],
+            "engines": engines,
         }
 
     @app.post("/api/documents")
@@ -199,10 +204,16 @@ def create_app(upload_dir: Path = DEFAULT_UPLOAD_DIR) -> FastAPI:
 
         active_options = options or ConversionOptions()
         try:
-            ensure_tesseract_ready(active_options.language)
+            if active_options.ocr_engine == "tesseract":
+                ensure_tesseract_ready(active_options.language)
+            else:
+                ensure_engine_ready(active_options)
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+        effective_workers = (
+            1 if active_options.ocr_engine == "easyocr" else active_options.workers
+        )
         cancel_event = store.mark_job_started(doc_id)
         worker = threading.Thread(
             target=_run_ocr_job,
@@ -214,7 +225,8 @@ def create_app(upload_dir: Path = DEFAULT_UPLOAD_DIR) -> FastAPI:
             "started": True,
             "doc_id": doc_id,
             "total_pages": session.page_count,
-            "workers": active_options.workers,
+            "ocr_engine": active_options.ocr_engine,
+            "workers": effective_workers,
         }
 
     @app.post("/api/documents/{doc_id}/cancel")
@@ -367,7 +379,11 @@ def _run_ocr_job(
     if session is None:
         return
 
-    worker_count = max(1, min(options.workers, session.page_count))
+    worker_count = (
+        1
+        if options.ocr_engine == "easyocr"
+        else max(1, min(options.workers, session.page_count))
+    )
     max_in_flight = worker_count * 2
     pdf_path = session.pdf_path
 

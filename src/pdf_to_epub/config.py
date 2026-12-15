@@ -14,6 +14,7 @@ DEFAULT_OCR_DPI = 300
 MIN_OCR_DPI = 150
 MAX_OCR_DPI = 600
 DEFAULT_LANGUAGE = "ben"
+DEFAULT_OCR_ENGINE = "tesseract"
 DEFAULT_TESSERACT_PSM = 3
 DEFAULT_TESSERACT_OEM = 3
 DEFAULT_MIN_CONFIDENCE = 25.0
@@ -22,14 +23,16 @@ DEFAULT_AUTHOR = "Unknown Author"
 DEFAULT_TITLE = "Untitled Book"
 MAX_UPLOAD_SIZE_MB = 100
 
+OcrEngineName = Literal["tesseract", "easyocr"]
 ThresholdMethod = Literal["otsu", "adaptive", "none"]
 PageStatus = Literal["pending", "processing", "completed", "failed"]
 JobStatus = Literal["idle", "running", "completed", "failed", "cancelled"]
 
 
 class ConversionOptions(BaseModel):
-    """User-configurable OpenCV preprocessing and Tesseract OCR options."""
+    """User-configurable OpenCV preprocessing and OCR engine options."""
 
+    ocr_engine: OcrEngineName = Field(default=DEFAULT_OCR_ENGINE)
     language: str = Field(default=DEFAULT_LANGUAGE, min_length=2, max_length=32)
     dpi: int = Field(default=DEFAULT_OCR_DPI, ge=MIN_OCR_DPI, le=MAX_OCR_DPI)
     workers: int = Field(default=DEFAULT_WORKERS, ge=1, le=16)

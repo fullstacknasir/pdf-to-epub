@@ -5,6 +5,7 @@ pymupdf>=1.24.0
 opencv-python>=4.10.0
 numpy>=1.26.0
 pytesseract>=0.3.13
+easyocr>=1.7.1
 Pillow>=10.4.0
 EbookLib>=0.18
 pytest>=8.3.0

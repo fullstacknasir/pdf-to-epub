@@ -16,7 +16,10 @@
     pages: new Map(), // pageNumber -> { page_number, status, text, confidence, error }
     eventSource: null,
     saveTimer: null,
-    tesseractAvailable: false,
+    engines: {
+      tesseract: { available: false, has_bengali: false, languages: ["ben", "ben+eng", "eng"], message: "" },
+      easyocr: { available: false, has_bengali: false, languages: ["ben", "ben+eng", "eng"], message: "" },
+    },
     defaultWorkers: 4,
     jobStartedAtMs: 0,
   };
@@ -29,6 +32,7 @@
     metadataBar: document.getElementById("metadataBar"),
     bookTitleInput: document.getElementById("bookTitleInput"),
     bookAuthorInput: document.getElementById("bookAuthorInput"),
+    engineSelect: document.getElementById("engineSelect"),
     settingsToggleBtn: document.getElementById("settingsToggleBtn"),
     settingsPanel: document.getElementById("settingsPanel"),
     langSelect: document.getElementById("langSelect"),
@@ -104,6 +108,10 @@
       if (file) uploadPdf(file);
     });
 
+    elements.engineSelect.addEventListener("change", () => {
+      syncEngineUi();
+    });
+
     elements.settingsToggleBtn.addEventListener("click", () => {
       elements.settingsPanel.classList.toggle("hidden");
     });
@@ -157,40 +165,53 @@
     try {
       const response = await fetch("/api/health");
       const data = await response.json();
-      const tesseract = data.tesseract || {};
-      state.tesseractAvailable = Boolean(tesseract.available);
+      state.engines.tesseract = data.tesseract || state.engines.tesseract;
+      state.engines.easyocr = data.easyocr || state.engines.easyocr;
+
       if (data.default_workers) {
         state.defaultWorkers = data.default_workers;
         const autoOpt = elements.workersSelect.querySelector('option[value="0"]');
         if (autoOpt) autoOpt.textContent = `Auto (${data.default_workers} cores)`;
       }
 
-      populateLanguages(tesseract.languages || ["ben", "ben+eng", "eng"]);
-
-      if (state.tesseractAvailable && tesseract.has_bengali) {
-        elements.tesseractFooter.textContent = `Tesseract OCR ready — Bengali (ben) enabled`;
-        elements.tesseractFooter.className = "text-emerald-700 font-medium";
-      } else if (state.tesseractAvailable) {
-        elements.tesseractFooter.textContent = "Tesseract ready (Bengali 'ben' missing)";
-        elements.tesseractFooter.className = "text-amber-700 font-medium";
-        showAlert(
-          tesseract.message || "Bengali ('ben') language data is missing. Run 'brew install tesseract-lang' on macOS.",
-          "warning"
-        );
-      } else {
-        elements.tesseractFooter.textContent = "Tesseract OCR not found";
-        elements.tesseractFooter.className = "text-amber-700 font-medium";
-        showAlert(
-          tesseract.message || "Tesseract OCR is not installed. Run 'brew install tesseract tesseract-lang' on macOS and restart the server.",
-          "warning"
-        );
-      }
+      syncEngineUi();
     } catch {
       elements.tesseractFooter.textContent = "Backend unreachable";
     }
   }
 
+  function syncEngineUi() {
+    const engine = elements.engineSelect.value || "tesseract";
+    const info = state.engines[engine] || {};
+    const isEasyOcr = engine === "easyocr";
+
+    populateLanguages(info.languages || ["ben", "ben+eng", "eng"]);
+
+    // Tesseract-specific controls are disabled when EasyOCR is selected
+    elements.workersSelect.disabled = isEasyOcr;
+    elements.psmSelect.disabled = isEasyOcr;
+    elements.workersSelect.classList.toggle("opacity-50", isEasyOcr);
+    elements.psmSelect.classList.toggle("opacity-50", isEasyOcr);
+
+    hideAlert();
+    if (info.available && info.has_bengali) {
+      elements.tesseractFooter.textContent = isEasyOcr
+        ? "EasyOCR ready — Bengali (bn) enabled"
+        : "Tesseract OCR ready — Bengali (ben) enabled";
+      elements.tesseractFooter.className = "text-emerald-700 font-medium";
+    } else if (info.available) {
+      elements.tesseractFooter.textContent = `${isEasyOcr ? "EasyOCR" : "Tesseract"} ready (Bengali missing)`;
+      elements.tesseractFooter.className = "text-amber-700 font-medium";
+      showAlert(info.message || "Bengali language support is missing for the selected engine.", "warning");
+    } else {
+      elements.tesseractFooter.textContent = `${isEasyOcr ? "EasyOCR" : "Tesseract"} not installed`;
+      elements.tesseractFooter.className = "text-amber-700 font-medium";
+      showAlert(info.message || "Selected OCR engine is not installed.", "warning");
+    }
+  }
+
   function populateLanguages(languages) {
+    const previous = elements.langSelect.value;
     const labels = {
       ben: "ben (Bengali)",
       "ben+eng": "ben+eng (Bengali + English)",
@@ -201,9 +222,13 @@
       const option = document.createElement("option");
       option.value = lang;
       option.textContent = labels[lang] || lang;
-      if (lang === "ben") option.selected = true;
       elements.langSelect.appendChild(option);
     });
+    if (languages.includes(previous)) {
+      elements.langSelect.value = previous;
+    } else if (languages.includes("ben")) {
+      elements.langSelect.value = "ben";
+    }
   }
 
   async function uploadPdf(file) {
@@ -378,8 +403,10 @@
     if (!state.docId || state.jobStatus === "running") return;
     hideAlert();
 
+    const selectedEngine = elements.engineSelect.value || "tesseract";
     const selectedWorkers = Number.parseInt(elements.workersSelect.value, 10) || state.defaultWorkers;
     const options = {
+      ocr_engine: selectedEngine,
       language: elements.langSelect.value || "ben",
       dpi: Number.parseInt(elements.dpiSelect.value, 10) || 300,
       workers: selectedWorkers,
@@ -414,7 +441,11 @@
         state.pages.set(i, { page_number: i, status: "pending", text: "", confidence: null, error: null });
       }
       elements.progressContainer.classList.remove("hidden");
-      updateProgress(0, state.pageCount, `Starting parallel OCR (${payload.workers || selectedWorkers} workers)...`);
+      const startMsg =
+        selectedEngine === "easyocr"
+          ? "Starting EasyOCR (first run may take a moment to load Bengali model)..."
+          : `Starting Tesseract parallel OCR (${payload.workers || selectedWorkers} workers)...`;
+      updateProgress(0, state.pageCount, startMsg);
       updateActionButtons();
       renderTextPane();
     } catch (error) {

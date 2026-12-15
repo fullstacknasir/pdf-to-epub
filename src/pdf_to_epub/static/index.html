@@ -20,7 +20,7 @@
         </div>
         <div>
           <div class="text-base font-bold text-slate-900 leading-tight">PDF to EPUB</div>
-          <div class="text-xs text-slate-500">OpenCV + Tesseract OCR</div>
+          <div class="text-xs text-slate-500">OpenCV + Tesseract / EasyOCR</div>
         </div>
       </div>
 
@@ -52,6 +52,16 @@
           <span>Upload PDF</span>
         </label>
         <input id="pdfFileInput" type="file" accept=".pdf,application/pdf" class="hidden" />
+
+        <select
+          id="engineSelect"
+          title="Select OCR Engine"
+          aria-label="OCR Engine"
+          class="px-2.5 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        >
+          <option value="tesseract" selected>Tesseract OCR</option>
+          <option value="easyocr">EasyOCR</option>
+        </select>
 
         <button
           id="settingsToggleBtn"

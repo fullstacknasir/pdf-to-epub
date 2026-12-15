@@ -18,6 +18,11 @@ import numpy as np
 import pytesseract
 
 from pdf_to_epub.config import ConversionOptions, DEFAULT_LANGUAGE
+from pdf_to_epub.easyocr_engine import (
+    ensure_easyocr_ready,
+    extract_with_easyocr,
+    get_easyocr_status,
+)
 from pdf_to_epub.text_processor import clean_ocr_page_output
 
 COMMON_TESSERACT_PATHS = (
@@ -159,14 +164,34 @@ def ensure_tesseract_ready(language: str) -> None:
         )
 
 
+def ensure_engine_ready(options: ConversionOptions) -> None:
+    """Verify the selected OCR engine (Tesseract or EasyOCR) and language are ready."""
+    if options.ocr_engine == "easyocr":
+        ensure_easyocr_ready(options.language)
+        return
+    ensure_tesseract_ready(options.language)
+
+
+def get_ocr_engines_status() -> Dict[str, Dict[str, object]]:
+    """Return availability status for both Tesseract and EasyOCR."""
+    return {
+        "tesseract": get_tesseract_status(),
+        "easyocr": get_easyocr_status(),
+    }
+
+
 def extract_text_from_image(
     image: np.ndarray,
     options: ConversionOptions,
     skip_ready_check: bool = False,
 ) -> OcrResult:
-    """Run Tesseract OCR via fast in-memory BMP stdin pipe with OMP_THREAD_LIMIT=1."""
+    """Run OCR using either Tesseract (BMP stdin pipe) or EasyOCR (cached PyTorch reader)."""
     if not skip_ready_check:
-        ensure_tesseract_ready(options.language)
+        ensure_engine_ready(options)
+
+    if options.ocr_engine == "easyocr":
+        text, confidence = extract_with_easyocr(image, options)
+        return OcrResult(text=text, confidence=confidence)
 
     binary = str(get_tesseract_status().get("binary") or configure_tesseract_binary() or "tesseract")
     success, bmp_buffer = cv2.imencode(".bmp", image)

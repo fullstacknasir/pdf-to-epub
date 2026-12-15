@@ -153,3 +153,47 @@ def test_bengali_title_epub_download_uses_utf8_content_disposition(
     with zipfile.ZipFile(io.BytesIO(epub_resp.content), "r") as archive:
         ch1 = next(name for name in archive.namelist() if name.endswith("chapter_001.xhtml"))
         assert "বাংলা বইয়ের প্রথম পাতা।" in archive.read(ch1).decode("utf-8")
+
+
+def test_health_and_convert_support_easyocr_engine_selection(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(app_module, "ensure_engine_ready", lambda opts: None)
+    seen_engines = []
+
+    def fake_ocr(image, options) -> OcrResult:
+        seen_engines.append(options.ocr_engine)
+        return OcrResult(text="বাংলা সহজ লেখা।", confidence=91.0)
+
+    monkeypatch.setattr(app_module, "extract_text_from_image", fake_ocr)
+
+    test_app = app_module.create_app(upload_dir=tmp_path)
+    client = TestClient(test_app)
+
+    health = client.get("/api/health").json()
+    assert "tesseract" in health and "easyocr" in health
+
+    pdf_bytes = _create_sample_pdf_bytes()
+    doc_id = client.post(
+        "/api/documents",
+        files={"file": ("bangla.pdf", pdf_bytes, "application/pdf")},
+    ).json()["doc_id"]
+
+    convert_resp = client.post(
+        f"/api/documents/{doc_id}/convert",
+        json={"ocr_engine": "easyocr", "language": "ben", "dpi": 200},
+    )
+    assert convert_resp.status_code == 200
+    assert convert_resp.json()["ocr_engine"] == "easyocr"
+    assert convert_resp.json()["workers"] == 1
+
+    deadline = time.time() + 10.0
+    state = {}
+    while time.time() < deadline:
+        state = client.get(f"/api/documents/{doc_id}").json()
+        if state["job_status"] in ("completed", "failed"):
+            break
+        time.sleep(0.05)
+
+    assert state["job_status"] == "completed"
+    assert seen_engines == ["easyocr", "easyocr"]
