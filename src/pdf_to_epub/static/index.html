@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF to EPUB Converter — OpenCV + Tesseract OCR</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- Top Toolbar -->
+  <header class="bg-white border-b border-slate-200 px-4 py-3 shadow-sm z-20">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </div>
+        <div>
+          <div class="text-base font-bold text-slate-900 leading-tight">PDF to EPUB</div>
+          <div class="text-xs text-slate-500">OpenCV + Tesseract OCR</div>
+        </div>
+      </div>
+
+      <!-- Document Metadata (visible after upload) -->
+      <div id="metadataBar" class="hidden flex-1 max-w-xl flex items-center gap-2">
+        <input
+          id="bookTitleInput"
+          type="text"
+          placeholder="Book Title"
+          class="flex-1 min-w-0 px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+        <input
+          id="bookAuthorInput"
+          type="text"
+          placeholder="Author"
+          class="w-40 px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-2">
+        <label
+          for="pdfFileInput"
+          class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Upload PDF</span>
+        </label>
+        <input id="pdfFileInput" type="file" accept=".pdf,application/pdf" class="hidden" />
+
+        <button
+          id="settingsToggleBtn"
+          type="button"
+          title="OpenCV & OCR Settings"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span class="hidden sm:inline">Settings</span>
+        </button>
+
+        <button
+          id="convertBtn"
+          type="button"
+          disabled
+          class="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-lg shadow-sm transition"
+        >
+          <svg id="convertIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span id="convertBtnLabel">Convert</span>
+        </button>
+
+        <button
+          id="stopBtn"
+          type="button"
+          title="Stop OCR extraction"
+          class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition"
+        >
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+            <rect x="6" y="6" width="12" height="12" rx="2" />
+          </svg>
+          <span>Stop</span>
+        </button>
+
+        <!-- EPUB Download Icon Button -->
+        <button
+          id="downloadEpubBtn"
+          type="button"
+          disabled
+          title="Download EPUB (.epub)"
+          aria-label="Download EPUB"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-lg shadow-sm transition"
+        >
+          <svg id="downloadEpubIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span class="hidden md:inline">EPUB</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Settings Bar -->
+    <div id="settingsPanel" class="hidden mt-3 pt-3 border-t border-slate-200 flex flex-wrap items-center gap-4 text-xs text-slate-700">
+      <label class="flex items-center gap-1.5">
+        <span class="font-medium">Language:</span>
+        <select id="langSelect" class="px-2 py-1 border border-slate-300 rounded-md bg-white">
+          <option value="ben" selected>ben (Bengali)</option>
+          <option value="ben+eng">ben+eng (Bengali + English)</option>
+          <option value="eng">eng (English)</option>
+        </select>
+      </label>
+
+      <label class="flex items-center gap-1.5">
+        <span class="font-medium">OCR DPI:</span>
+        <select id="dpiSelect" class="px-2 py-1 border border-slate-300 rounded-md bg-white">
+          <option value="200">200 (Fastest)</option>
+          <option value="250">250 (Fast + Clear)</option>
+          <option value="300" selected>300 (Balanced)</option>
+          <option value="400">400 (High Detail)</option>
+        </select>
+      </label>
+
+      <label class="flex items-center gap-1.5">
+        <span class="font-medium">Workers:</span>
+        <select id="workersSelect" class="px-2 py-1 border border-slate-300 rounded-md bg-white">
+          <option value="0" selected>Auto (Multi-core)</option>
+          <option value="2">2 cores</option>
+          <option value="4">4 cores</option>
+          <option value="6">6 cores</option>
+          <option value="8">8 cores</option>
+        </select>
+      </label>
+
+      <label class="flex items-center gap-1.5">
+        <span class="font-medium">Threshold:</span>
+        <select id="thresholdSelect" class="px-2 py-1 border border-slate-300 rounded-md bg-white">
+          <option value="none" selected>Grayscale (Best for Bengali)</option>
+          <option value="otsu">Otsu (Clean Scans)</option>
+          <option value="adaptive">Adaptive (Uneven Light)</option>
+        </select>
+      </label>
+
+      <label class="flex items-center gap-1.5">
+        <span class="font-medium">Layout (PSM):</span>
+        <select id="psmSelect" class="px-2 py-1 border border-slate-300 rounded-md bg-white">
+          <option value="3" selected>Auto (Multi-block)</option>
+          <option value="6">Single Book Block</option>
+        </select>
+      </label>
+
+      <label class="flex items-center gap-1.5">
+        <span class="font-medium">Line Filter:</span>
+        <select id="minConfidenceSelect" class="px-2 py-1 border border-slate-300 rounded-md bg-white">
+          <option value="0">Off (Keep All)</option>
+          <option value="15">Gentle (15%)</option>
+          <option value="25" selected>Balanced (25%)</option>
+          <option value="40">Strict (40%)</option>
+        </select>
+      </label>
+
+      <label class="flex items-center gap-1.5">
+        <span class="font-medium">Crop Top %:</span>
+        <input id="cropTopInput" type="number" min="0" max="20" step="1" value="0" class="w-14 px-2 py-1 border border-slate-300 rounded-md bg-white" />
+      </label>
+
+      <label class="flex items-center gap-1.5">
+        <span class="font-medium">Bottom %:</span>
+        <input id="cropBottomInput" type="number" min="0" max="20" step="1" value="0" class="w-14 px-2 py-1 border border-slate-300 rounded-md bg-white" />
+      </label>
+
+      <label class="inline-flex items-center gap-1.5 cursor-pointer">
+        <input id="removeBordersCheckbox" type="checkbox" checked class="rounded text-indigo-600" />
+        <span>Clean Borders &amp; Shadows</span>
+      </label>
+
+      <label class="inline-flex items-center gap-1.5 cursor-pointer">
+        <input id="filterGarbageCheckbox" type="checkbox" checked class="rounded text-indigo-600" />
+        <span>Filter Garbage</span>
+      </label>
+
+      <label class="inline-flex items-center gap-1.5 cursor-pointer">
+        <input id="denoiseCheckbox" type="checkbox" checked class="rounded text-indigo-600" />
+        <span>Denoise</span>
+      </label>
+
+      <label class="inline-flex items-center gap-1.5 cursor-pointer">
+        <input id="deskewCheckbox" type="checkbox" checked class="rounded text-indigo-600" />
+        <span>Deskew</span>
+      </label>
+
+      <label class="inline-flex items-center gap-1.5 cursor-pointer">
+        <input id="coverCheckbox" type="checkbox" checked class="rounded text-indigo-600" />
+        <span>Use Page 1 as EPUB Cover</span>
+      </label>
+    </div>
+
+    <!-- Conversion Progress Strip -->
+    <div id="progressContainer" class="hidden mt-3">
+      <div class="flex items-center justify-between text-xs text-slate-600 mb-1">
+        <span id="progressText" class="font-medium">Preparing extraction...</span>
+        <span id="progressPercent" class="font-semibold text-indigo-600">0%</span>
+      </div>
+      <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+        <div id="progressBar" class="h-full bg-indigo-600 transition-all duration-300" style="width: 0%"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- System Alert Banner -->
+  <div id="alertBanner" class="hidden px-4 py-2 text-sm border-b"></div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 flex flex-col min-h-0 overflow-hidden">
+    <!-- Empty Upload State -->
+    <section id="uploadSection" class="flex-1 flex items-center justify-center p-6">
+      <div
+        id="dropZone"
+        class="w-full max-w-xl bg-white border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-2xl p-10 text-center transition cursor-pointer shadow-sm"
+      >
+        <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          </svg>
+        </div>
+        <div class="text-lg font-semibold text-slate-900 mb-1">Upload a PDF to get started</div>
+        <p class="text-sm text-slate-500 mb-5">
+          Drag and drop your PDF here, or click to browse. View pages side-by-side, extract text with OpenCV + Tesseract OCR, and export to EPUB.
+        </p>
+        <span class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm">
+          Choose PDF File
+        </span>
+      </div>
+    </section>
+
+    <!-- Split-Pane Viewer (visible once PDF is uploaded) -->
+    <section id="workspaceSection" class="hidden flex-1 grid grid-cols-1 lg:grid-cols-2 min-h-0 overflow-hidden">
+      <!-- Left Pane: PDF Page Viewer -->
+      <div class="flex flex-col border-r border-slate-200 bg-slate-200/70 min-h-0">
+        <!-- PDF Controls -->
+        <div class="bg-white border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-1.5">
+            <button
+              id="prevPageBtn"
+              type="button"
+              class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 rounded-md font-medium transition"
+            >
+              Prev
+            </button>
+            <div class="flex items-center gap-1 px-1">
+              <span>Page</span>
+              <input
+                id="pageNumberInput"
+                type="number"
+                min="1"
+                value="1"
+                class="w-14 px-1.5 py-0.5 text-center border border-slate-300 rounded-md font-semibold"
+              />
+              <span>of <span id="totalPagesLabel" class="font-semibold">1</span></span>
+            </div>
+            <button
+              id="nextPageBtn"
+              type="button"
+              class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 rounded-md font-medium transition"
+            >
+              Next
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="inline-flex rounded-md border border-slate-300 overflow-hidden">
+              <button id="viewOriginalBtn" type="button" class="px-2 py-1 bg-indigo-600 text-white font-medium">Original</button>
+              <button id="viewOpenCvBtn" type="button" class="px-2 py-1 bg-white text-slate-600 hover:bg-slate-100 font-medium">OpenCV</button>
+            </div>
+            <div class="flex items-center gap-1">
+              <button id="zoomOutBtn" type="button" class="w-6 h-6 bg-slate-100 hover:bg-slate-200 rounded font-bold">-</button>
+              <span id="zoomLabel" class="w-10 text-center font-medium">100%</span>
+              <button id="zoomInBtn" type="button" class="w-6 h-6 bg-slate-100 hover:bg-slate-200 rounded font-bold">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Rendered PDF Page Image -->
+        <div class="flex-1 overflow-auto p-4 flex items-start justify-center relative">
+          <div id="imageLoadingSpinner" class="hidden absolute inset-0 bg-slate-200/60 flex items-center justify-center z-10">
+            <div class="px-3 py-1.5 bg-white rounded-lg shadow text-xs font-medium text-slate-600">Rendering page...</div>
+          </div>
+          <img
+            id="pdfPageImage"
+            alt="Rendered PDF page"
+            class="shadow-lg bg-white rounded border border-slate-300 transition-all duration-150 max-w-none"
+            style="width: 100%;"
+          />
+        </div>
+      </div>
+
+      <!-- Right Pane: Extracted Text Viewer -->
+      <div class="flex flex-col bg-white min-h-0">
+        <!-- Text Pane Controls -->
+        <div class="border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span id="textPaneTitle" class="font-semibold text-slate-800">Page 1 Extracted Text</span>
+            <span id="pageStatusBadge" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">Pending</span>
+            <span id="saveIndicator" class="text-emerald-600 font-medium hidden">Saved</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="inline-flex rounded-md border border-slate-300 overflow-hidden">
+              <button id="modeCurrentPageBtn" type="button" class="px-2 py-1 bg-indigo-600 text-white font-medium">This Page</button>
+              <button id="modeAllPagesBtn" type="button" class="px-2 py-1 bg-white text-slate-600 hover:bg-slate-100 font-medium">All Pages</button>
+            </div>
+            <button
+              id="copyTextBtn"
+              type="button"
+              title="Copy visible text"
+              class="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-medium transition"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <span>Copy</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Editable Extracted Textarea -->
+        <div class="flex-1 flex flex-col p-4 min-h-0">
+          <textarea
+            id="extractedTextArea"
+            lang="bn"
+            placeholder="Click 'Convert' to extract Bengali/English text from this PDF using OpenCV + Tesseract OCR. Extracted text will appear here page by page."
+            style="font-family: 'Noto Serif Bengali', 'Kohinoor Bangla', 'Bangla MN', 'SolaimanLipi', Georgia, serif;"
+            class="flex-1 w-full resize-none p-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-base leading-loose text-slate-800 select-text"
+          ></textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer Status Bar -->
+  <footer class="bg-white border-t border-slate-200 px-4 py-1.5 text-xs text-slate-500 flex items-center justify-between">
+    <span id="footerStatus">Ready — upload a PDF document to begin.</span>
+    <span id="tesseractFooter">Checking Tesseract OCR...</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
